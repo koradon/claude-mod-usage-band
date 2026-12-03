@@ -857,6 +857,148 @@ test('the llm-ask cell shortens to ak at narrow widths and drops before provider
   await tiny.unmount()
 })
 
+test('opencode sits before ask with working, validating and waiting dots and no limit bars', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  mock.store(on)
+  mock.env(on, { HOME: '/home/user' })
+  on('session.usage', () => ({ value: usageAt(10) }) as never)
+  on('session.root', () => ({ value: FIRSTMATE_ROOT }) as never)
+  on('process.run', () => ({ value: { exitCode: 0, stdout: quotaJson, stderr: '' } }) as never)
+  const gateway = mockGateway(9, [
+    {
+      status: 'online',
+      lease: null,
+      model_limits: { 'gemma-4-26B-A4B-it': {} },
+      in_flight_by_model: { 'gemma-4-26B-A4B-it': 1 },
+    },
+  ])
+  on('http.fetch', (_$, e) => gateway(e.url))
+  on('ui.render', empty)
+  on('session.start', () => ({ cwd: '/tmp' }) as never)
+  const main: Record<string, string> = {
+    'a.meta': 'harness=opencode\nkind=ship\n',
+    'a.status': 'working [at=1]: coding',
+    'b.meta': 'harness=opencode\nkind=ship\n',
+    'b.status': 'paused [at=1]: no-mistakes run in progress',
+    'sm.meta': 'harness=opencode\nkind=secondmate\nhome=/mate\n',
+    'sm.busy-gen': 'g1',
+    'sm.busy-state': 'v1 gen=g1 seq=1 state=idle source=opencode-hook event=stop ts=1',
+  }
+  const mate: Record<string, string> = {
+    'w.meta': 'harness=opencode\nkind=ship\n',
+    'w.status': 'paused [at=1]: waiting for CI checks on the PR',
+  }
+  const listing = (files: Record<string, string>) =>
+    Object.keys(files)
+      .filter(name => name.endsWith('.meta'))
+      .map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false }))
+  on('fs.list', (_$: any, e: any) => ({ value: listing(e.path === '/mate/state' ? mate : main) }) as never)
+  on('fs.read', (_$: any, e: any) => {
+    const files = e.path.startsWith('/mate/state/') ? mate : main
+    const text = files[e.path.slice(e.path.lastIndexOf('/') + 1)]
+
+    return text === undefined ? { deny: 'ENOENT' } : ({ value: text } as never)
+  })
+
+  await $.session.start(start)
+  await clock.advance(30_000)
+  const ui = await footer($)
+  const texts = (await ui.findAll({ type: 'Text' })).map((node: any) => node.text)
+  const band = texts.join('')
+  const opc = await ui.find({ type: 'Text', text: /^● ◐ ⏸︎ opc/ })
+
+  expect(opc).toBeDefined()
+  expect(opc?.props?.color).toBe('ide')
+  expect(opc?.text).not.toMatch(/%|█|↻/)
+  expect(band.indexOf('opc')).toBeGreaterThan(band.indexOf('agy'))
+  expect(band.indexOf('opc')).toBeLessThan(band.indexOf('ask'))
+  await ui.unmount()
+})
+
+test('opencode is the dimmed label when no opencode worker is live', async ($, on) => {
+  insideFirstmate($, on)
+  fleet({
+    'a.meta': 'harness=claude\nkind=ship\n',
+    'a.status': 'working [at=1]: coding',
+  })(on)
+
+  await $.session.start(start)
+  const ui = await footer($)
+  const opc = await ui.find({ type: 'Text', text: /^opc / })
+
+  expect(opc).toBeDefined()
+  expect(opc?.props?.dimColor).toBe(true)
+  expect(opc?.props?.color).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /●.*opc|◐.*opc|⏸︎.*opc/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('opencode stays in place when quota-axi fails', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  mock.store(on)
+  on('session.usage', () => ({ value: usageAt(10) }) as never)
+  on('session.root', () => ({ value: FIRSTMATE_ROOT }) as never)
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: 'boom' } }) as never)
+  on('ui.render', empty)
+  on('session.start', () => ({ cwd: '/tmp' }) as never)
+  fleet({})(on)
+
+  await $.session.start(start)
+  await clock.advance(30_000)
+  const ui = await footer($)
+
+  expect(await ui.find({ type: 'Text', text: /10%/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^opc / })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /cod/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /grk/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a narrow viewport drops opencode before ask and before providers with limits, and Claude stays', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  mock.store(on)
+  mock.env(on, { HOME: '/home/user' })
+  on('session.usage', () => ({ value: usageAt(10) }) as never)
+  on('session.root', () => ({ value: FIRSTMATE_ROOT }) as never)
+  on('process.run', () => ({ value: { exitCode: 0, stdout: quotaJson, stderr: '' } }) as never)
+  const gateway = mockGateway(9, [
+    {
+      status: 'online',
+      lease: null,
+      model_limits: { 'gemma-4-26B-A4B-it': {} },
+      in_flight_by_model: { 'gemma-4-26B-A4B-it': 1 },
+    },
+  ])
+  on('http.fetch', (_$, e) => gateway(e.url))
+  on('ui.render', empty)
+  on('session.start', () => ({ cwd: '/tmp' }) as never)
+  fleet({})(on)
+
+  await $.session.start(start)
+  await clock.advance(30_000)
+  const wide = await footerAt($, 400)
+  const wideText = (await wide.findAll({ type: 'Text' })).map((node: any) => node.text).join('')
+  await wide.unmount()
+  const tight = await footerAt($, 65)
+  const tightText = (await tight.findAll({ type: 'Text' })).map((node: any) => node.text).join('')
+  await tight.unmount()
+  const tiny = await footerAt($, 30)
+  const tinyText = (await tiny.findAll({ type: 'Text' })).map((node: any) => node.text).join('')
+  await tiny.unmount()
+
+  expect(wideText.indexOf('opc')).toBeGreaterThan(wideText.indexOf('agy'))
+  expect(wideText.indexOf('opc')).toBeLessThan(wideText.indexOf('ask'))
+  expect(tightText).not.toContain('opc')
+  expect(tightText).not.toContain('oc ')
+  expect(tightText).toContain('ak ')
+  expect(tightText).toContain('ag ')
+  expect(tightText).toContain('cl ')
+  expect(tinyText).toContain('cl ')
+  expect(tinyText).not.toContain('opc')
+  expect(tinyText).not.toContain('oc ')
+  expect(tinyText).not.toContain('ak ')
+})
+
 test('FM_HOME and ORCHESTRATOR_BASE_URL override the default firstmate path and gateway URL', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   mock.store(on)
