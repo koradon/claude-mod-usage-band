@@ -11,12 +11,13 @@ A Claude Code mod that renders an always-visible, single-line usage and fleet st
   - **Codex (`cod` / `cx`):** `5h` and `7d` windows.
   - **Cursor / Grok Build (`grk` / `gk`):** `included_usage` monthly total (or fullest monthly window), labeled `mo`. Workers on the `grok` runtime are counted here too, because Grok Build signs in with the Cursor account.
   - **Antigravity (`agy` / `ag`):** Fullest Gemini-tier `5h` and `7d` windows.
-- **Firstmate live worker indicators (optional):** Scans `<FM_HOME>/state` (and any `secondmate` homes referenced via `home=` in `*.meta`) to prefix provider labels with live worker counts:
+- **OpenCode (`opc` / `oc`):** Label and live-worker dots only, placed after the quota columns and immediately before `ask`. OpenCode has no quota, so the column does not come from `quota-axi` and stays up when that command fails and when no OpenCode worker is live (then it is just the dimmed label). It is the first column dropped when the terminal runs out of room, before `ask` and before any provider that has limits.
+- **Firstmate live worker indicators (optional):** Scans `<FM_HOME>/state` (and any `secondmate` homes referenced via `home=` in `*.meta`) to prefix provider labels with live worker counts, including OpenCode (`harness=opencode`):
   - `●` / `●N`: actively working agents (`secondmate` checked via `.busy-state`/`.busy-gen`; `agy` checked via `bin/fm-crew-state.sh` when status logs look idle).
   - `◐`: workers paused on validation (`no-mistakes` / `validation` / `pipeline`).
   - `⏸︎`: workers waiting on tests, CI, benchmarks, or a human decision.
 - **Local `llm-ask` gateway load (optional):** Queries `/v1/capacity?model=gemma-4-26B-A4B-it` and `/v1/nodes` (cached for 5 seconds, 1-second timeout) and displays `ask <busy>/<total>` (`ak <busy>/<total>` on narrow terminals, `ask -` when unreachable).
-- **Responsive layout tiers:** Progressively drops status text, bar length, bars, reset countdowns, provider short names, `ask` load, and finally trailing providers (always keeping Claude visible) to fit narrow terminals.
+- **Responsive layout tiers:** Drops the OpenCode column first when space runs out. Otherwise progressively drops status text, bar length, bars, reset countdowns, provider short names, `ask` load, and finally trailing providers (always keeping Claude visible) to fit narrow terminals.
 
 ## Installation
 

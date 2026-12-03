@@ -49,6 +49,8 @@ const AGENT_COLORS: Record<string, string> = {
   codex: 'suggestion',
   cursor: 'remember',
   agy: 'warning',
+  // OpenCode has no quota column of its own, so this theme key colours its label and dots.
+  opencode: 'ide',
 }
 // Grok Build signs in with the Cursor account and `cursor-agent` is now the same program as `grok`, so a
 // worker on the `grok` runtime spends Cursor's limits and gets the Cursor dot.
@@ -516,6 +518,8 @@ const refreshAsk = async ($: Ctx) => {
 // the provider names and finally the window labels and mode text (in that order) before it
 // loses any provider. The reset countdown outlasts the bars on purpose.
 // The last tier is about 60 columns wide; only below that are providers dropped, last one first.
+// OpenCode is not part of that choice: it is drawn only when the tier that already fits the
+// limit columns and the ask cell still has room, so it is the first thing to disappear.
 type Tier = {
   bar: number
   resets: boolean
@@ -538,8 +542,20 @@ const TIERS: Tier[] = [
   { bar: 0, resets: false, status: false, modes: false, short: true, labels: false },
 ]
 // Provider names are three letters in every layout but the narrowest, which uses two.
-const NAMES: Record<string, string> = { claude: 'cla', codex: 'cod', cursor: 'grk', agy: 'agy' }
-const SHORT_NAMES: Record<string, string> = { claude: 'cl', codex: 'cx', cursor: 'gk', agy: 'ag' }
+const NAMES: Record<string, string> = {
+  claude: 'cla',
+  codex: 'cod',
+  cursor: 'grk',
+  agy: 'agy',
+  opencode: 'opc',
+}
+const SHORT_NAMES: Record<string, string> = {
+  claude: 'cl',
+  codex: 'cx',
+  cursor: 'gk',
+  agy: 'ag',
+  opencode: 'oc',
+}
 const FIT_MARGIN = 6
 const UNKNOWN_COLUMNS = 1000
 
@@ -575,7 +591,10 @@ const groupWidth = (
   dotText(count, validating, paused).length +
   harnessName(group.harness, tier).length +
   1 +
-  group.cells.reduce((sum, cell) => sum + cellWidth(cell, tier, now), 0)
+  group.cells.reduce((sum, cell) => sum + cellWidth(cell, tier, now), 0) +
+  // A limit cell's trailing gap is estimated one column high, which cancels the divider
+  // being estimated one column low. A cell-less group has no such gap, so count that column here.
+  (group.cells.length === 0 ? 1 : 0)
 
 const askText = (ask: AskLoad | null | undefined): string =>
   ask !== null && ask !== undefined ? `${ask.busy}/${ask.total}` : '-'
@@ -669,7 +688,8 @@ export const register: Register = on => {
       },
     ]
     // One group per provider that quota-axi reported, in the order the extras were built, so a
-    // provider that is not connected simply has no group.
+    // provider that is not connected simply has no group. OpenCode is not one of these: it has
+    // no quota, and its column is added only after a tier is chosen.
     for (const provider of new Set(extras.map(extra => extra.provider))) {
       const cells = extras
         .filter(extra => extra.provider === provider)
@@ -678,6 +698,7 @@ export const register: Register = on => {
         groups.push({ harness: provider, cells })
       }
     }
+    const opencode: Group = { harness: 'opencode', cells: [] }
 
     const hasAsk = current.ask !== undefined
     const widthAt = (tier: Tier, list: Group[] = groups, includeAsk = hasAsk): number =>
@@ -702,6 +723,8 @@ export const register: Register = on => {
     const tier = fitting ?? TIERS[TIERS.length - 1]
     // When even the smallest tier does not fit every provider, drop the ask cell first, then
     // providers from the end until the rest fit, so Claude is always the last one standing.
+    // OpenCode is already absent here: it is only added when this tier still has room for it,
+    // which is before the ask cell and before any provider that has limits.
     let shown = groups
     let showAsk = hasAsk
     if (fitting === undefined) {
@@ -714,6 +737,9 @@ export const register: Register = on => {
       }
       shown = shown.slice(0, count)
     }
+    if (fitting !== undefined && widthAt(tier, [...shown, opencode], showAsk) + FIT_MARGIN <= columns) {
+      shown = [...shown, opencode]
+    }
 
     const row = (
       <Box>
@@ -722,13 +748,20 @@ export const register: Register = on => {
           const count = active[group.harness] ?? 0
           const checking = validating[group.harness] ?? 0
           const waiting = paused[group.harness] ?? 0
+          const label = `${dotText(count, checking, waiting)}${harnessName(group.harness, tier)} `
+          // No live OpenCode worker: the column is only its name, dimmed, with no bars behind it.
+          const idleOpencode = group.harness === 'opencode' && count + checking + waiting === 0
 
           return (
             <Text key={group.harness}>
               <Text dimColor>│ </Text>
-              <Text bold color={AGENT_COLORS[group.harness]}>
-                {`${dotText(count, checking, waiting)}${harnessName(group.harness, tier)} `}
-              </Text>
+              {idleOpencode ? (
+                <Text dimColor>{label}</Text>
+              ) : (
+                <Text bold color={AGENT_COLORS[group.harness]}>
+                  {label}
+                </Text>
+              )}
               {group.cells.map((cell, index) => {
                 // One space before the next provider's divider, two between a provider's own windows.
                 const gap = index === group.cells.length - 1 ? ' ' : '  '
