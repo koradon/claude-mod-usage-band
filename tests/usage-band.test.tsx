@@ -298,7 +298,7 @@ test('inside firstmate the band shows Codex, Cursor and agy from quota-axi', asy
 
   expect(await ui.find({ type: 'Text', text: /^cod/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /18%/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^cur/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^grk/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^5%$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^6%$/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /^51%$/ })).toBeUndefined()
@@ -327,7 +327,7 @@ test('outside firstmate the band shows the same providers', async ($, on) => {
 
   expect(await ui.find({ type: 'Text', text: /10%/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^cod/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^cur/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^grk/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^agy/ })).toBeDefined()
   await ui.unmount()
 })
@@ -354,7 +354,7 @@ test('a provider that quota-axi does not report leaves no column', async ($, on)
   const ui = await footer($)
 
   expect(await ui.find({ type: 'Text', text: /^cod/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^cur/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^grk/ })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /^agy/ })).toBeUndefined()
   await ui.unmount()
 })
@@ -429,6 +429,23 @@ test('a dot with a count marks the providers that live workers are using right n
   await ui.unmount()
 })
 
+test('a worker on the grok runtime counts toward Cursor, whose account Grok Build spends', async ($, on) => {
+  insideFirstmate($, on)
+  fleet({
+    'a.meta': 'harness=grok\nkind=ship\n',
+    'a.status': 'working [at=1]: coding',
+    'b.meta': 'harness=cursor\nkind=ship\n',
+    'b.status': 'working [at=1]: reviewing',
+  })(on)
+  await $.session.start(start)
+
+  const ui = await footer($)
+
+  expect(await ui.find({ type: 'Text', text: /^●2 grk/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /grok/i })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('a worker paused for its benchmark scripts and one waiting for the captain both get the pause icon', async ($, on) => {
   insideFirstmate($, on)
   fleet({
@@ -442,8 +459,8 @@ test('a worker paused for its benchmark scripts and one waiting for the captain 
   const ui = await footer($)
 
   expect(await ui.find({ type: 'Text', text: /^⏸︎ cod/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^⏸︎ cur/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /● cur|◐ cur/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^⏸︎ grk/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /● grk|◐ grk/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -516,7 +533,7 @@ test('a second mate gets the dot while its live busy record says busy, and only 
 
   expect(await ui.find({ type: 'Text', text: /^● cla/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /●.*cod/ })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /●.*cur/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /●.*grk/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -575,14 +592,14 @@ test('a narrow viewport drops detail before it drops a provider, so every provid
   const wide = await footerAt($, 200)
   expect(await wide.find({ type: 'Text', text: /cla/ })).toBeDefined()
   expect(await wide.find({ type: 'Text', text: /cod/ })).toBeDefined()
-  expect(await wide.find({ type: 'Text', text: /cur/ })).toBeDefined()
+  expect(await wide.find({ type: 'Text', text: /grk/ })).toBeDefined()
   expect(await wide.find({ type: 'Text', text: /agy/ })).toBeDefined()
   expect(await wide.find({ type: 'Text', text: /↻/ })).toBeDefined()
   await wide.unmount()
 
   const medium = await footerAt($, 85)
   expect(await medium.find({ type: 'Text', text: /cod/ })).toBeDefined()
-  expect(await medium.find({ type: 'Text', text: /cur/ })).toBeDefined()
+  expect(await medium.find({ type: 'Text', text: /grk/ })).toBeDefined()
   expect(await medium.find({ type: 'Text', text: /agy/ })).toBeDefined()
   expect(await medium.find({ type: 'Text', text: /↻/ })).toBeUndefined()
   await medium.unmount()
@@ -590,7 +607,7 @@ test('a narrow viewport drops detail before it drops a provider, so every provid
   const narrow = await footerAt($, 60)
   expect(await narrow.find({ type: 'Text', text: /^cl/ })).toBeDefined()
   expect(await narrow.find({ type: 'Text', text: /^cx/ })).toBeDefined()
-  expect(await narrow.find({ type: 'Text', text: /^cu/ })).toBeDefined()
+  expect(await narrow.find({ type: 'Text', text: /^gk/ })).toBeDefined()
   expect(await narrow.find({ type: 'Text', text: /^ag/ })).toBeDefined()
   expect(await narrow.find({ type: 'Text', text: /10%/ })).toBeDefined()
   await narrow.unmount()
@@ -604,7 +621,7 @@ test('below the smallest layout providers are dropped from the end and Claude st
   const tiny = await footerAt($, 30)
 
   expect(await tiny.find({ type: 'Text', text: /^cl/ })).toBeDefined()
-  expect(await tiny.find({ type: 'Text', text: /^cu/ })).toBeUndefined()
+  expect(await tiny.find({ type: 'Text', text: /^gk/ })).toBeUndefined()
   await tiny.unmount()
 })
 
@@ -639,7 +656,7 @@ test("a second mate's own workers get their provider's dot, read from the mate's
   const ui = await footer($)
 
   expect(await ui.find({ type: 'Text', text: /^●2 cod/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /●.*cur/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /●.*grk/ })).toBeUndefined()
   await ui.unmount()
 })
 
