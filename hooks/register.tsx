@@ -50,6 +50,9 @@ const AGENT_COLORS: Record<string, string> = {
   cursor: 'remember',
   agy: 'warning',
 }
+// Grok Build signs in with the Cursor account and `cursor-agent` is now the same program as `grok`, so a
+// worker on the `grok` runtime spends Cursor's limits and gets the Cursor dot.
+const PROVIDER_OF_HARNESS: Record<string, string> = { grok: 'cursor' }
 // A worker whose last status line is one of these is waiting or finished, not using its provider.
 const NOT_WORKING = new Set(['done', 'failed', 'needs-decision', 'blocked', 'paused'])
 // A worker parked on `paused` while its no-mistakes pipeline (review, tests, CI, push) runs is still using
@@ -367,10 +370,11 @@ const countDir = async (
       continue
     }
     const meta = await $.fs.read(`${dir}/${entry.name}`).catch(() => '')
-    const harness = metaField(meta, 'harness')
-    if (harness === undefined) {
+    const rawHarness = metaField(meta, 'harness')
+    if (rawHarness === undefined) {
       continue
     }
+    const harness = PROVIDER_OF_HARNESS[rawHarness] ?? rawHarness
     const id = entry.name.slice(0, -'.meta'.length)
     if (metaField(meta, 'kind') === 'secondmate') {
       const home = metaField(meta, 'home')
@@ -534,8 +538,8 @@ const TIERS: Tier[] = [
   { bar: 0, resets: false, status: false, modes: false, short: true, labels: false },
 ]
 // Provider names are three letters in every layout but the narrowest, which uses two.
-const NAMES: Record<string, string> = { claude: 'cla', codex: 'cod', cursor: 'cur', agy: 'agy' }
-const SHORT_NAMES: Record<string, string> = { claude: 'cl', codex: 'cx', cursor: 'cu', agy: 'ag' }
+const NAMES: Record<string, string> = { claude: 'cla', codex: 'cod', cursor: 'grk', agy: 'agy' }
+const SHORT_NAMES: Record<string, string> = { claude: 'cl', codex: 'cx', cursor: 'gk', agy: 'ag' }
 const FIT_MARGIN = 6
 const UNKNOWN_COLUMNS = 1000
 

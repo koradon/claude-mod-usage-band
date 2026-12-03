@@ -9,7 +9,7 @@ A Claude Code mod that renders an always-visible, single-line usage and fleet st
   - Shares snapshots across sessions via the plugin store and refreshes every 30 seconds, on `prompt.submit`, and after `/clear`.
 - **Additional providers via `quota-axi` (optional):** Runs `quota-axi --full --json` every 5 minutes (with backoff up to 30 minutes) and renders columns for connected providers only:
   - **Codex (`cod` / `cx`):** `5h` and `7d` windows.
-  - **Cursor (`cur` / `cu`):** `included_usage` monthly total (or fullest monthly window), labeled `mo`.
+  - **Cursor / Grok Build (`grk` / `gk`):** `included_usage` monthly total (or fullest monthly window), labeled `mo`. Workers on the `grok` runtime are counted here too, because Grok Build signs in with the Cursor account.
   - **Antigravity (`agy` / `ag`):** Fullest Gemini-tier `5h` and `7d` windows.
 - **Firstmate live worker indicators (optional):** Scans `<FM_HOME>/state` (and any `secondmate` homes referenced via `home=` in `*.meta`) to prefix provider labels with live worker counts:
   - `●` / `●N`: actively working agents (`secondmate` checked via `.busy-state`/`.busy-gen`; `agy` checked via `bin/fm-crew-state.sh` when status logs look idle).
