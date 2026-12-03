@@ -1,0 +1,6 @@
+{
+  "name": "usage-band",
+  "version": "0.1.0",
+  "description": "Always-visible one-line band above the prompt with rate-limit usage (5h / 7d) and session cost.",
+  "types": "./types/index.d.ts"
+}
