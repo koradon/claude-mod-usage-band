@@ -16,7 +16,8 @@ A Claude Code mod that renders an always-visible, single-line usage and fleet st
   - `●` / `●N`: actively working agents (`secondmate` checked via `.busy-state`/`.busy-gen`; `agy` checked via `bin/fm-crew-state.sh` when status logs look idle).
   - `◐`: workers paused on validation (`no-mistakes` / `validation` / `pipeline`).
   - `⏸︎`: workers waiting on tests, CI, benchmarks, or a human decision.
-- **Local `llm-ask` gateway load (optional):** Queries `/v1/capacity?model=gemma-4-26B-A4B-it` and `/v1/nodes` (cached for 5 seconds, 1-second timeout) and displays `ask <busy>/<total>` (`ak <busy>/<total>` on narrow terminals, `ask -` when unreachable).
+- **Local `llm-ask` gateway load (optional):** Queries `/v1/capacity?model=gemma-4-26B-A4B-it` and `/v1/nodes` (cached for 5 seconds, 1-second timeout) and displays `ask <busy>/<total>` (`ak <busy>/<total>` on narrow terminals, `ask -` when the gateway is unreachable or refuses the request).
+  - Finds its API key the way `llm-ask` does: `ORCHESTRATOR_API_KEY`, then `~/.config/llm-home-lab/llm-ask.key`, then no key, which is what a gateway with key checking off expects. The key is only sent to the gateway, never displayed. If the key file exists but cannot be read, the band sends no request and shows `ask -`.
 - **Responsive layout tiers:** Drops the OpenCode column first when space runs out. Otherwise progressively drops status text, bar length, bars, reset countdowns, provider short names, `ask` load, and finally trailing providers (always keeping Claude visible) to fit narrow terminals.
 
 ## Installation
@@ -37,6 +38,7 @@ Restart or start a new Claude Code session to load the mod.
 | --- | --- | --- |
 | `FM_HOME` | `$HOME/git/firstmate` | Path to the `firstmate` directory containing `state/` and `bin/fm-crew-state.sh`. If unset and `HOME` is unset, worker dots are omitted. |
 | `ORCHESTRATOR_BASE_URL` | `http://127.0.0.1:8080` | Base URL for the local `llm-home-lab` gateway (trailing `/` and `/v1` are stripped automatically). |
+| `ORCHESTRATOR_API_KEY` | contents of `~/.config/llm-home-lab/llm-ask.key`, if the file exists | API key for the gateway. Set it only to override the key file. |
 
 Optional external tools:
 - `quota-axi` on `PATH` for Codex, Cursor, and Antigravity quota columns.
