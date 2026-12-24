@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Hook, Register } from 'claude-code'
+import type { Hook, HttpInit, Register } from 'claude-code'
 
 import type { AskLoad, AskSnapshot, Extra, ExtraSnapshot, Limit, Snapshot } from '../types'
 
@@ -30,6 +30,7 @@ const EXTRA_TIMEOUT_MS = 30_000
 // Show live busy/total slots, cached for 5s with a 1s timeout so it never slows the prompt.
 const ASK_MODEL = 'gemma-4-26B-A4B-it'
 const DEFAULT_ORCHESTRATOR_BASE_URL = 'http://127.0.0.1:8080'
+const ASK_KEY_SUBPATH = '.config/llm-home-lab/llm-ask.key'
 const ASK_MIN_MS = 5_000
 const ASK_TIMEOUT_MS = 1_000
 const CODEX_LABELS: Record<string, string> = { five_hour: '5h', weekly: '7d' }
@@ -241,12 +242,53 @@ const resolveAskBaseUrl = async ($: Ctx): Promise<string> => {
   return base || DEFAULT_ORCHESTRATOR_BASE_URL
 }
 
+// The same lookup as llm-ask. Only a missing file means "no key": any other read failure rejects, so
+// a broken key file sends no request instead of a steady stream of 401s.
+const resolveAskKey = async ($: Ctx): Promise<string | undefined> => {
+  const fromEnv = (await $.env.get('ORCHESTRATOR_API_KEY').catch(() => undefined))?.trim()
+  if (fromEnv) {
+    return fromEnv
+  }
+  const home = (await $.env.get('HOME').catch(() => undefined))?.trim()
+  if (!home) {
+    return undefined
+  }
+  const text = await $.fs
+    .read(`${home.replace(/\/+$/, '')}/${ASK_KEY_SUBPATH}`)
+    .catch((error: unknown) => {
+      if (/\bENOENT\b/.test(String(error))) {
+        return ''
+      }
+      throw error
+    })
+
+  return text.trim() || undefined
+}
+
+const askRequest = (key: string | undefined): HttpInit => {
+  if (key === undefined) {
+    return { timeoutMs: ASK_TIMEOUT_MS }
+  }
+  // `fetch` quotes an invalid header value in the error it throws; refused here, no error holds the key.
+  if (!/^[\x21-\x7e]+$/.test(key)) {
+    throw new Error('the llm-ask API key is not a valid header value')
+  }
+
+  // A followed redirect could carry the key to another host.
+  return {
+    timeoutMs: ASK_TIMEOUT_MS,
+    headers: { Authorization: `Bearer ${key}` },
+    redirect: 'manual',
+  }
+}
+
 const fetchAsk = async ($: Ctx): Promise<AskLoad | null> => {
   try {
     const baseUrl = await resolveAskBaseUrl($)
+    const init = askRequest(await resolveAskKey($))
     const [capacityRes, nodesRes] = await Promise.all([
-      $.http.fetch(`${baseUrl}/v1/capacity?model=${ASK_MODEL}`, { timeoutMs: ASK_TIMEOUT_MS }),
-      $.http.fetch(`${baseUrl}/v1/nodes`, { timeoutMs: ASK_TIMEOUT_MS }),
+      $.http.fetch(`${baseUrl}/v1/capacity?model=${ASK_MODEL}`, init),
+      $.http.fetch(`${baseUrl}/v1/nodes`, init),
     ])
     if (!capacityRes.ok || !nodesRes.ok) {
       return null

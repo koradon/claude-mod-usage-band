@@ -1060,3 +1060,90 @@ test('FM_HOME and ORCHESTRATOR_BASE_URL override the default firstmate path and 
   expect(texts).toContain('ask 2/6')
   await ui.unmount()
 })
+
+const KEY_FILE = '/home/user/.config/llm-home-lab/llm-ask.key'
+
+// Runs one session against the gateway and returns what it was sent, with the band's text.
+const askSession = async (
+  $: any,
+  on: any,
+  { env, readKeyFile }: { env: Record<string, string>; readKeyFile: () => unknown },
+) => {
+  const requests: Array<{ url: string; authorization?: string }> = []
+  const gateway = mockGateway(9, [
+    { status: 'online', lease: null, model_limits: { 'gemma-4-26B-A4B-it': {} }, in_flight_by_model: { 'gemma-4-26B-A4B-it': 3 } },
+  ])
+  const clock = mock.clock(on, { now: NOW })
+  mock.store(on)
+  mock.env(on, env)
+  on('fs.read', (_$: any, e: any) => (e.path === KEY_FILE ? readKeyFile() : { deny: 'ENOENT' }) as never)
+  on('session.usage', () => ({ value: usageAt(10) }) as never)
+  on('http.fetch', (_$: any, e: any) => {
+    if (e.url.startsWith('http://127.0.0.1:8080/')) {
+      requests.push({ url: e.url, authorization: e.init?.headers?.Authorization })
+    }
+
+    return gateway(e.url)
+  })
+  on('ui.render', empty)
+  on('session.start', () => ({ cwd: '/tmp' }) as never)
+  await $.session.start(start)
+  await clock.advance(30_000)
+  const ui = await footer($)
+  const band = (await ui.findAll({ type: 'Text' })).map((node: any) => node.text).join('')
+  await ui.unmount()
+
+  return { requests, band }
+}
+
+// Intent for the four tests below: the approved request that the ask cell finds its key as llm-ask does
+// (ORCHESTRATOR_API_KEY, then the key file, then no key) so a gateway with keys on never answers 401.
+test('the ask cell sends the key from the llm-ask key file on both requests, at start and on refresh', async ($, on) => {
+  const { requests, band } = await askSession($, on, {
+    env: { HOME: '/home/user' },
+    readKeyFile: () => ({ value: 'file-key\n' }),
+  })
+
+  const capacity = 'http://127.0.0.1:8080/v1/capacity?model=gemma-4-26B-A4B-it'
+  const nodes = 'http://127.0.0.1:8080/v1/nodes'
+  expect(requests).toEqual([
+    { url: capacity, authorization: 'Bearer file-key' },
+    { url: nodes, authorization: 'Bearer file-key' },
+    { url: capacity, authorization: 'Bearer file-key' },
+    { url: nodes, authorization: 'Bearer file-key' },
+  ])
+  expect(band).toContain('ask 3/9')
+  expect(band).not.toContain('file-key')
+})
+
+test('ORCHESTRATOR_API_KEY wins over the llm-ask key file', async ($, on) => {
+  const { requests } = await askSession($, on, {
+    env: { HOME: '/home/user', ORCHESTRATOR_API_KEY: ' env-key ' },
+    readKeyFile: () => ({ value: 'file-key\n' }),
+  })
+
+  expect(requests.map(request => request.authorization)).toEqual(Array(4).fill('Bearer env-key'))
+})
+
+test('without a key anywhere the ask cell still asks, with no Authorization header', async ($, on) => {
+  const { requests, band } = await askSession($, on, {
+    env: { HOME: '/home/user', ORCHESTRATOR_API_KEY: '' },
+    readKeyFile: () => ({ deny: 'ENOENT' }),
+  })
+
+  expect(requests.map(request => request.authorization)).toEqual(Array(4).fill(undefined))
+  expect(band).toContain('ask 3/9')
+})
+
+test('a key file that cannot be read or sent makes no request and leaves the cell at ask -', async ($, on) => {
+  const answers = [{ deny: 'EACCES' }, { value: 'broken\nfile-key\n' }]
+  const { requests, band } = await askSession($, on, {
+    env: { HOME: '/home/user' },
+    readKeyFile: () => answers.shift(),
+  })
+
+  expect(answers).toEqual([])
+  expect(requests).toEqual([])
+  expect(band).toContain('ask -')
+  expect(band).not.toContain('file-key')
+})
